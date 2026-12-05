@@ -4,6 +4,42 @@ Spring Boot Portal backend that aggregates student and tuition data from the
 Academic API and Finance API. The Portal calls the services over HTTP and does
 not access their databases directly.
 
+## Run the full system with Docker Compose
+
+Requirements: Docker Desktop (Windows/macOS) or Docker Engine with Docker
+Compose. From the repository root, optionally copy `.env.example` to `.env`,
+then start all services with one command:
+
+```sh
+docker compose up --build -d
+```
+
+Compose builds the Academic, Finance, and Portal images, starts MongoDB and
+PostgreSQL, waits for healthy dependencies, and connects the services on a
+private Docker network. Database volumes preserve data across container
+restarts. The included demo seed data creates student `SV001` in MongoDB and
+an unpaid VND 2,500,000 tuition record in PostgreSQL.
+
+Check service health and the integrated summary:
+
+```sh
+docker compose ps
+curl http://localhost:8080/api/portal/health
+curl http://localhost:8080/api/portal/student-summary/SV001
+```
+
+The individual services are available at `http://localhost:8081` (Academic)
+and `http://localhost:8082` (Finance). Their health endpoints are
+`/actuator/health`; the Portal health endpoint is `/api/portal/health`.
+Unknown student IDs return `404`. If either upstream is stopped, the Portal
+returns a gateway error (`502` or `504`) instead of a successful response.
+Use `docker compose down` to stop the stack; omit `-v` to keep persistent data.
+To reset the demo databases intentionally, run `docker compose down -v` and
+then start the stack again.
+
+The `.env.example` contains the supported Compose settings. Change the
+PostgreSQL password before using the stack beyond local demonstrations.
+
 ## Run
 
 Start Academic API at `http://localhost:8081` and Finance API at
@@ -43,6 +79,15 @@ routes.
 Student IDs must be 1-20 ASCII letters, digits, underscores, or hyphens.
 
 ## Integration concepts
+
+```mermaid
+flowchart LR
+    Client --> Portal
+    Portal -->|REST: student profile| Academic
+    Portal -->|REST: tuition summary| Finance
+    Academic --> MongoDB
+    Finance --> PostgreSQL
+```
 
 * **Application Interface Integration** connects independently owned
   applications through a documented contract instead of sharing their internal

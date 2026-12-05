@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
+import java.io.IOException;
 import java.net.SocketTimeoutException;
 
 import org.junit.jupiter.api.Test;
@@ -98,6 +99,83 @@ class PortalServiceTests {
             () -> service.getStudentSummary("MISSING")
         );
         academicServer.verify();
+    }
+
+    @Test
+    void mapsFinanceNotFoundToStudentNotFound() {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer financeServer =
+            MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withSuccess(
+                """
+                {"studentId":"SV001","fullName":"Nguyen An",
+                 "email":"an@example.edu","major":"Information Systems"}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+        financeServer.expect(requestTo("http://finance.test/api/finance/tuition/SV001"))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(StudentNotFoundException.class, () -> service.getStudentSummary("SV001"));
+        academicServer.verify();
+        financeServer.verify();
+    }
+
+    @Test
+    void mapsAcademicUnavailableToIntegrationFailure() throws Exception {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withException(new IOException("Connection refused")));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(IntegrationFailureException.class, () -> service.getStudentSummary("SV001"));
+        academicServer.verify();
+    }
+
+    @Test
+    void mapsFinanceUnavailableToIntegrationFailure() throws Exception {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer financeServer =
+            MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withSuccess(
+                """
+                {"studentId":"SV001","fullName":"Nguyen An",
+                 "email":"an@example.edu","major":"Information Systems"}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+        financeServer.expect(requestTo("http://finance.test/api/finance/tuition/SV001"))
+            .andRespond(withException(new IOException("Connection refused")));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(IntegrationFailureException.class, () -> service.getStudentSummary("SV001"));
+        academicServer.verify();
+        financeServer.verify();
     }
 
     @Test
