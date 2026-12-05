@@ -40,7 +40,51 @@ then start the stack again.
 The `.env.example` contains the supported Compose settings. Change the
 PostgreSQL password before using the stack beyond local demonstrations.
 
+## API documentation
+
+When the stack is running, open Swagger UI:
+
+* Portal: `http://localhost:8080/swagger-ui.html`
+* Academic: `http://localhost:8081/swagger-ui.html`
+* Finance: `http://localhost:8082/swagger-ui.html`
+
+The OpenAPI JSON documents are available at `/v3/api-docs` on each service.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client -->|HTTP| Portal
+    Portal -->|REST| Academic
+    Portal -->|REST| Finance
+    Academic --> MongoDB
+    Finance --> PostgreSQL
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant P as Portal
+    participant A as Academic
+    participant F as Finance
+    C->>P: GET /student-summary/{id}
+    P->>A: GET /students/{id}
+    A-->>P: Student DTO
+    P->>F: GET /tuition/{id}
+    F-->>P: Tuition DTO
+    P-->>C: Combined summary
+```
+
+## Troubleshooting
+
+* Run `docker compose ps` and `docker compose logs <service>` to diagnose health.
+* Run `docker compose up --build -d` after source or Dockerfile changes.
+* Use `docker compose restart` to test restart behavior; database volumes are preserved.
+* Use `docker compose down -v` only when demo data should be reset intentionally.
+
 ## Run
+
+Local builds and runs require Java 25. The Maven Wrapper supplies Maven.
 
 Start Academic API at `http://localhost:8081` and Finance API at
 `http://localhost:8082`, then run:

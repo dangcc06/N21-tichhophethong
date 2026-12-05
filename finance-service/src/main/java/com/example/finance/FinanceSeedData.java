@@ -18,9 +18,26 @@ class FinanceSeedData {
             if (!seedEnabled) {
                 return;
             }
-            if (!repository.existsByStudentId("SV001")) {
-                repository.save(new Tuition("SV001", new BigDecimal("2500000"), BigDecimal.ZERO));
-            }
+            upsertSeed(repository, "SV001", "15000000", "10000000");
+            upsertSeed(repository, "SV002", "18000000", "18000000");
+            upsertSeed(repository, "SV003", "20000000", "0");
         };
+    }
+
+    private void upsertSeed(
+            TuitionRepository repository,
+            String studentId,
+            String totalAmount,
+            String paidAmount) {
+        repository.findByStudentId(studentId).ifPresentOrElse(
+                tuition -> {
+                    tuition.setTuitionAmount(new BigDecimal(totalAmount));
+                    tuition.setPaidAmount(new BigDecimal(paidAmount));
+                    repository.save(tuition);
+                },
+                () -> repository.save(new Tuition(
+                        studentId,
+                        new BigDecimal(totalAmount),
+                        new BigDecimal(paidAmount))));
     }
 }
