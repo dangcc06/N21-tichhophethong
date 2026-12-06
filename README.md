@@ -276,3 +276,27 @@ This demonstration has no authentication, authorization, CORS allowlist, or
 rate limiter because no browser frontend or public deployment is part of the
 current scope. Do not expose these API ports publicly without adding the
 security controls required by the deployment.
+
+## Student portal interface
+
+Open http://localhost:8080/ after starting the stack with
+`docker compose up --build -d`. The Portal serves the interface and its API
+from the same origin. No separate frontend server or CORS configuration is needed.
+
+The interface follows the supplied navy two-column concept. Submit a student ID
+or choose SV001, SV002, or SV003 to retrieve live data from
+`GET /api/portal/student-summary/{studentId}`. SV999 demonstrates the missing
+record state. Recent successful lookups remain in memory for the current page.
+
+The response panel displays the actual student and tuition JSON, response time
+for the complete Portal request, and the returned X-Correlation-ID. The interface
+handles invalid input, missing records, upstream errors, timeouts, and connection
+failures. A new lookup cancels the previous one.
+
+Only values exposed by the existing API are displayed. Total tuition, paid
+amount, semester, percentage paid, and per-service timings are unavailable in
+the current Portal response.
+
+Static assets are under `src/main/resources/static/`. The stylesheet is bundled
+and requires no frontend build during Maven or Docker builds. Google Fonts is
+optional, with system font fallbacks.
