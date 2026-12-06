@@ -15,11 +15,11 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Test Portal
-        run: ./mvnw -B -ntp verify
+        run: bash ./mvnw -B -ntp verify
       - name: Test Academic
-        run: ./mvnw -B -ntp -f academic-service/pom.xml verify
+        run: bash ./mvnw -B -ntp -f academic-service/pom.xml verify
       - name: Test Finance
-        run: ./mvnw -B -ntp -f finance-service/pom.xml verify
+        run: bash ./mvnw -B -ntp -f finance-service/pom.xml verify
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v4
