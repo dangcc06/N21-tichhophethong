@@ -20,7 +20,18 @@
     byId('empty').hidden = true;
   }
 
-  function showError(title, message, canRetry) {
+  function showError(title, message, canRetry, status = 'network') {
+    const states = {
+      400: ['400 · Mã không hợp lệ', 'error'],
+      404: ['404 · Không tìm thấy', 'neutral'],
+      502: ['502 · Lỗi dịch vụ nguồn', 'error'],
+      504: ['504 · Quá thời gian chờ', 'warning'],
+      timeout: ['Quá thời gian chờ kết nối', 'warning'],
+      network: ['Lỗi kết nối hoặc phản hồi', 'neutral']
+    };
+    const [label, tone] = states[status] || [String(status) + ' · Lỗi hệ thống', 'error'];
+    byId('error-status').textContent = label;
+    byId('state-banner').dataset.tone = tone;
     byId('state-title').textContent = title;
     byId('state-msg').textContent = message;
     byId('retry').hidden = !canRetry;
@@ -127,7 +138,6 @@
       const response = await fetch('/api/portal/student-summary/' + encodeURIComponent(code), {
         signal: controller.signal, headers: { Accept: 'application/json' }, cache: 'no-store'
       });
-      const data = await response.json();
       if (activeRequest !== controller) return;
       if (!response.ok) {
         const errors = {
@@ -136,15 +146,17 @@
           502: ['Dịch vụ nguồn gặp sự cố', 'Portal chưa lấy được dữ liệu từ Academic hoặc Finance. Vui lòng thử lại.', true],
           504: ['Dịch vụ phản hồi chậm', 'Dịch vụ nguồn phản hồi quá thời gian chờ. Vui lòng thử lại.', true]
         };
-        showError(...(errors[response.status] || ['Tra cứu chưa thành công', 'Hệ thống gặp sự cố. Vui lòng thử lại.', true]));
+        showError(...(errors[response.status] || ['Tra cứu chưa thành công', 'Hệ thống gặp sự cố. Vui lòng thử lại.', true]), response.status);
         return;
       }
+      const data = await response.json();
+      if (activeRequest !== controller) return;
       if (!validSummary(data, code)) throw new Error('invalid-response');
       render(data, code, response, Math.round(performance.now() - started));
     } catch (error) {
       if (activeRequest !== controller) return;
       if (controller.signal.reason === 'timeout') {
-        showError('Quá thời gian chờ', 'Portal chưa phản hồi sau 15 giây. Vui lòng thử lại.', true);
+        showError('Quá thời gian chờ', 'Portal chưa phản hồi sau 15 giây. Vui lòng thử lại.', true, 'timeout');
       } else {
         showError('Không thể lấy dữ liệu', error.message === 'invalid-response'
           ? 'Phản hồi Portal chưa đúng cấu trúc dữ liệu yêu cầu.'
