@@ -124,3 +124,30 @@ pre { white-space: pre; max-width: 100%; }
   background: #EDF2F7;
   border-color: #CBD5E1;
 }
+
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.portal-brand-logos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid #D8E1EA;
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+.portal-brand-logos img {
+  display: block;
+  width: auto;
+  height: 48px;
+  object-fit: contain;
+}
+.portal-brand-title {
+  min-width: 0;
+}
