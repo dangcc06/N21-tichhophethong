@@ -11,7 +11,6 @@
     UNPAID: 'bg-status-unpaid-bg text-on-status-unpaid'
   };
   let activeRequest;
-  let lastCode = '';
 
   function hideResults() {
     byId('academic-card').hidden = true;
@@ -108,7 +107,6 @@
     activeRequest = controller;
     hideResults();
     const code = raw.trim();
-    lastCode = code;
     byId('main').setAttribute('aria-busy', 'false');
     byId('submit').disabled = false;
     byId('btn-label').textContent = 'Tra cứu';
@@ -177,7 +175,7 @@
     event.preventDefault();
     lookup(input.value);
   });
-  byId('retry').addEventListener('click', () => lookup(lastCode));
+  byId('retry').addEventListener('click', () => lookup(input.value));
   document.addEventListener('click', event => {
     const button = event.target.closest('button[data-code]');
     if (!button) return;
