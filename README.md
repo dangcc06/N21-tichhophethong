@@ -7,18 +7,24 @@ not access their databases directly.
 ## Run the full system with Docker Compose
 
 Requirements: Docker Desktop (Windows/macOS) or Docker Engine with Docker
-Compose. From the repository root, optionally copy `.env.example` to `.env`,
-then start all services with one command:
+Compose, and Java 21 for local Maven commands. Copy `.env.example` to `.env`
+when you want to override the local demo defaults, then start from this folder:
 
 ```sh
 docker compose up --build -d
 ```
 
-Compose builds the Academic, Finance, and Portal images, starts MongoDB and
-PostgreSQL, waits for healthy dependencies, and connects the services on a
-private Docker network. Database volumes preserve data across container
-restarts. The included demo seed data creates student `SV001` in MongoDB and
-an unpaid VND 2,500,000 tuition record in PostgreSQL.
+Compose builds the three Java 21 images, starts MongoDB and PostgreSQL, waits
+for dependency healthchecks, and connects the services on a private Docker
+network. Database volumes preserve data across container restarts. Academic
+seeds `SV001`–`SV003` in MongoDB; Finance inserts matching tuition records only
+when each student has no record yet.
+
+| Student | Name | Tuition | Paid | Outstanding | Status |
+| --- | --- | ---: | ---: | ---: | --- |
+| SV001 | Nguyen Van A | 15,000,000 VND | 10,000,000 VND | 5,000,000 VND | PARTIAL |
+| SV002 | Tran Van B | 18,000,000 VND | 18,000,000 VND | 0 VND | PAID |
+| SV003 | Le Van C | 20,000,000 VND | 0 VND | 20,000,000 VND | UNPAID |
 
 Check service health and the integrated summary:
 
@@ -37,16 +43,31 @@ Use `docker compose down` to stop the stack; omit `-v` to keep persistent data.
 To reset the demo databases intentionally, run `docker compose down -v` and
 then start the stack again.
 
-The `.env.example` contains the supported Compose settings. Change the
-PostgreSQL password before using the stack beyond local demonstrations.
+The `.env.example` documents supported Compose settings. Compose defaults and
+the sample password are for local demonstration only; use managed secrets and
+non-demo credentials for any shared or production deployment. PostgreSQL and
+MongoDB ports are not published to the host.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `POSTGRES_DB` | `finance` | Finance database name |
+| `POSTGRES_USER` | `finance` | Local demo database user |
+| `POSTGRES_PASSWORD` | `change-me` in `.env.example` | Local demo password; replace outside local development |
+| `FINANCE_CURRENCY` | `VND` | Tuition response currency |
+| `FINANCE_SEED_ENABLED` | `true` | Insert missing demo tuition rows |
+| `PORTAL_HOST_PORT` | `8080` | Host port for Portal |
+| `ACADEMIC_HOST_PORT` | `8081` | Host port for Academic |
+| `FINANCE_HOST_PORT` | `8082` | Host port for Finance |
+| `PORTAL_CONNECT_TIMEOUT` | `2s` | Portal upstream connection timeout |
+| `PORTAL_READ_TIMEOUT` | `3s` | Portal upstream response timeout |
 
 ## API documentation
 
 When the stack is running, open Swagger UI:
 
-* Portal: `http://localhost:8080/swagger-ui.html`
-* Academic: `http://localhost:8081/swagger-ui.html`
-* Finance: `http://localhost:8082/swagger-ui.html`
+* Portal: `http://localhost:8080/swagger-ui/index.html`
+* Academic: `http://localhost:8081/swagger-ui/index.html`
+* Finance: `http://localhost:8082/swagger-ui/index.html`
 
 The OpenAPI JSON documents are available at `/v3/api-docs` on each service.
 
@@ -75,22 +96,42 @@ sequenceDiagram
     P-->>C: Combined summary
 ```
 
+```mermaid
+flowchart TB
+    subgraph Docker network
+        P[Portal :8080]
+        A[Academic :8081]
+        F[Finance :8082]
+        M[(MongoDB)]
+        D[(PostgreSQL)]
+        P --> A
+        P --> F
+        A --> M
+        F --> D
+    end
+    Browser -->|8080| P
+    Browser -->|8081| A
+    Browser -->|8082| F
+```
+
 ## Troubleshooting
 
 * Run `docker compose ps` and `docker compose logs <service>` to diagnose health.
 * Run `docker compose up --build -d` after source or Dockerfile changes.
 * Use `docker compose restart` to test restart behavior; database volumes are preserved.
 * Use `docker compose down -v` only when demo data should be reset intentionally.
+* If a port is already in use, change the corresponding `*_HOST_PORT` in `.env`.
+* Finance validates the migrated schema at startup; inspect `docker compose logs finance-service`
+  if Flyway reports a database migration or validation error.
 
 ## Run
 
-Local builds and runs require Java 25. The Maven Wrapper supplies Maven.
-
-Start Academic API at `http://localhost:8081` and Finance API at
-`http://localhost:8082`, then run:
+The Maven Wrapper supplies Maven. Build and test each service independently:
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd -B verify
+.\mvnw.cmd -B -f academic-service\pom.xml verify
+.\mvnw.cmd -B -f finance-service\pom.xml verify
 ```
 
 Configure other service addresses/timeouts with environment variables:
@@ -105,9 +146,9 @@ Configure other service addresses/timeouts with environment variables:
 The configured upstream endpoint contracts are:
 
 * `GET /api/academic/students/{studentId}` returns
-  `{"studentId":"SV001","fullName":"Nguyen An","email":"an@example.edu","major":"Information Systems"}`.
+  `{"studentId":"SV001","fullName":"Nguyen Van A","email":"an@example.edu","major":"Information Systems"}`.
 * `GET /api/finance/tuition/{studentId}` returns
-  `{"studentId":"SV001","outstandingAmount":2500000,"currency":"VND","status":"UNPAID"}`.
+  `{"studentId":"SV001","outstandingAmount":5000000,"currency":"VND","status":"PARTIAL"}`.
 
 Both responses must use the shown camelCase JSON fields. Adjust the upstream
 paths in `PortalService` if the Academic or Finance service uses different
@@ -119,6 +160,14 @@ routes.
 | --- | --- |
 | `GET /api/portal/student-summary/{studentId}` | Calls both upstream APIs and returns combined JSON |
 | `GET /api/portal/health` | Returns Portal liveness: `{"status":"UP"}` |
+| `GET /actuator/health` | Spring Boot health endpoint, including upstream service database health where applicable |
+
+Academic and Finance APIs:
+
+| Method and endpoint | Result |
+| --- | --- |
+| `GET /api/academic/students/{studentId}` | Student DTO; `400` invalid ID, `404` missing student |
+| `GET /api/finance/tuition/{studentId}` | Tuition DTO; `400` invalid ID, `404` missing tuition |
 
 Student IDs must be 1-20 ASCII letters, digits, underscores, or hyphens.
 
@@ -155,15 +204,15 @@ Success response (`200 OK`):
 {
   "student": {
     "studentId": "SV001",
-    "fullName": "Nguyen An",
+    "fullName": "Nguyen Van A",
     "email": "an@example.edu",
     "major": "Information Systems"
   },
   "tuition": {
     "studentId": "SV001",
-    "outstandingAmount": 2500000,
+    "outstandingAmount": 5000000,
     "currency": "VND",
-    "status": "UNPAID"
+    "status": "PARTIAL"
   }
 }
 ```
@@ -203,3 +252,27 @@ success. Change the ID to a valid but unknown value to demonstrate `404`; use
 `bad.id` to demonstrate `400`. Stop either upstream service or delay its
 response beyond the configured read timeout to demonstrate `502` or `504`.
 `GET http://localhost:8080/api/portal/health` demonstrates Portal liveness.
+
+Finance stores tuition amounts in `NUMERIC(19,2)`. Flyway creates the schema
+and migrates the former `PARTIALLY_PAID` status to the API's canonical `PARTIAL`
+value; Hibernate runs in `validate` mode. The service rejects negative amounts
+and overpayment at the domain/database boundary. This project exposes read-only
+tuition APIs; there is no payment-writing endpoint.
+
+Each service logs the `X-Correlation-ID` in its console pattern and returns
+the same header. If the caller does not provide a valid ID, Portal creates
+one and forwards it to Academic and Finance. For example:
+
+```powershell
+curl.exe -H "X-Correlation-ID: demo-123" http://localhost:8080/api/portal/student-summary/SV001
+docker compose logs portal academic-service finance-service | Select-String "demo-123"
+```
+
+Continuous integration runs Maven verification for all services, builds and
+starts the Compose stack with isolated databases, checks health and integrated
+API data, then removes only that CI stack and its volumes.
+
+This demonstration has no authentication, authorization, CORS allowlist, or
+rate limiter because no browser frontend or public deployment is part of the
+current scope. Do not expose these API ports publicly without adding the
+security controls required by the deployment.

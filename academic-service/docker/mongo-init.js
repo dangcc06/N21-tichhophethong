@@ -1,9 +1,11 @@
+// Legacy reference only; Compose uses AcademicSeedData as the canonical seed source.
+// Keep these demo values aligned if this script is intentionally enabled again.
 db = db.getSiblingDB("academic");
 db.students.updateOne(
   { _id: "SV001" },
   {
     $set: {
-      fullName: "Nguyen An",
+      fullName: "Nguyen Van A",
       email: "an@example.edu",
       major: "Information Systems",
       currentSemester: "2026-1"

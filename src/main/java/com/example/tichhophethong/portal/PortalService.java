@@ -44,6 +44,11 @@ public class PortalService {
                 "Academic API returned an empty response"
             );
         }
+        if (!studentId.equals(student.studentId())) {
+            throw new IntegrationFailureException(
+                "Academic API returned a student ID that does not match the request"
+            );
+        }
 
         TuitionDetails tuition = fetch(
             "Finance",
@@ -56,6 +61,11 @@ public class PortalService {
         if (tuition == null) {
             throw new IntegrationFailureException(
                 "Finance API returned an empty response"
+            );
+        }
+        if (!studentId.equals(tuition.studentId())) {
+            throw new IntegrationFailureException(
+                "Finance API returned a student ID that does not match the request"
             );
         }
 

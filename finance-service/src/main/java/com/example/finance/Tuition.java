@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 
 @Entity
 @Table(name = "tuition")
@@ -35,7 +37,7 @@ public class Tuition {
         this.studentId = studentId;
         this.tuitionAmount = totalAmount;
         this.paidAmount = paidAmount;
-        updateStatus();
+        validateAndUpdateStatus();
     }
 
     public String getStudentId() {
@@ -44,12 +46,12 @@ public class Tuition {
 
     public void setTuitionAmount(BigDecimal tuitionAmount) {
         this.tuitionAmount = tuitionAmount;
-        updateStatus();
+        validateAndUpdateStatus();
     }
 
     public void setPaidAmount(BigDecimal paidAmount) {
         this.paidAmount = paidAmount;
-        updateStatus();
+        validateAndUpdateStatus();
     }
 
     public BigDecimal getRemainingAmount() {
@@ -57,20 +59,28 @@ public class Tuition {
     }
 
     public TuitionStatus getStatus() {
-        if ("PARTIALLY_PAID".equals(status)) {
-            return TuitionStatus.PARTIAL;
-        }
-        return "PAID".equals(status) ? TuitionStatus.PAID : TuitionStatus.UNPAID;
+        return TuitionStatus.valueOf(status);
     }
 
-    private void updateStatus() {
+    @PrePersist
+    @PreUpdate
+    private void validateAndUpdateStatus() {
+        if (tuitionAmount == null || tuitionAmount.signum() < 0) {
+            throw new IllegalArgumentException("Tuition amount must not be negative");
+        }
+        if (paidAmount == null || paidAmount.signum() < 0) {
+            throw new IllegalArgumentException("Paid amount must not be negative");
+        }
+        if (paidAmount.compareTo(tuitionAmount) > 0) {
+            throw new IllegalArgumentException("Paid amount must not exceed tuition amount");
+        }
         int remaining = getRemainingAmount().compareTo(BigDecimal.ZERO);
         if (remaining == 0) {
             status = "PAID";
         } else if (paidAmount.compareTo(BigDecimal.ZERO) == 0) {
             status = "UNPAID";
         } else {
-            status = "PARTIALLY_PAID";
+            status = "PARTIAL";
         }
     }
 }

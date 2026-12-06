@@ -36,7 +36,7 @@ class PortalServiceTests {
             .andExpect(method(HttpMethod.GET))
             .andRespond(withSuccess(
                 """
-                {"studentId":"SV001","fullName":"Nguyen An",
+                {"studentId":"SV001","fullName":"Nguyen Van A",
                  "email":"an@example.edu","major":"Information Systems"}
                 """,
                 MediaType.APPLICATION_JSON
@@ -47,8 +47,8 @@ class PortalServiceTests {
             .andExpect(method(HttpMethod.GET))
             .andRespond(withSuccess(
                 """
-                {"studentId":"SV001","outstandingAmount":2500000,
-                 "currency":"VND","status":"UNPAID"}
+                {"studentId":"SV001","outstandingAmount":5000000,
+                 "currency":"VND","status":"PARTIAL"}
                 """,
                 MediaType.APPLICATION_JSON
             ));
@@ -60,9 +60,9 @@ class PortalServiceTests {
 
         StudentSummary result = service.getStudentSummary("SV001");
 
-        assertEquals("Nguyen An", result.student().fullName());
-        assertEquals(new BigDecimal("2500000"), result.tuition().outstandingAmount());
-        assertEquals("UNPAID", result.tuition().status());
+        assertEquals("Nguyen Van A", result.student().fullName());
+        assertEquals(new BigDecimal("5000000"), result.tuition().outstandingAmount());
+        assertEquals("PARTIAL", result.tuition().status());
         academicServer.verify();
         financeServer.verify();
     }
@@ -199,6 +199,79 @@ class PortalServiceTests {
             UpstreamTimeoutException.class,
             () -> service.getStudentSummary("SV001")
         );
+        academicServer.verify();
+    }
+
+    @Test
+    void mapsAcademicServerErrorToGatewayFailure() {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(IntegrationFailureException.class, () -> service.getStudentSummary("SV001"));
+        academicServer.verify();
+    }
+
+    @Test
+    void rejectsMalformedFinanceResponseAsGatewayFailure() {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer financeServer =
+            MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withSuccess(
+                """
+                {"studentId":"SV001","fullName":"Nguyen Van A",
+                 "email":"an@example.edu","major":"Information Systems"}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+        financeServer.expect(requestTo("http://finance.test/api/finance/tuition/SV001"))
+            .andRespond(withSuccess("{not-json", MediaType.APPLICATION_JSON));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(IntegrationFailureException.class, () -> service.getStudentSummary("SV001"));
+        academicServer.verify();
+        financeServer.verify();
+    }
+
+    @Test
+    void rejectsUpstreamDataForDifferentStudentId() {
+        RestClient.Builder academicBuilder = RestClient.builder();
+        RestClient.Builder financeBuilder = RestClient.builder();
+        MockRestServiceServer academicServer =
+            MockRestServiceServer.bindTo(academicBuilder).build();
+        MockRestServiceServer.bindTo(financeBuilder).build();
+        academicServer.expect(requestTo("http://academic.test/api/academic/students/SV001"))
+            .andRespond(withSuccess(
+                """
+                {"studentId":"SV002","fullName":"Tran Van B",
+                 "email":"b@example.edu","major":"Information Systems"}
+                """,
+                MediaType.APPLICATION_JSON
+            ));
+
+        PortalService service = new PortalService(
+            academicBuilder.baseUrl("http://academic.test").build(),
+            financeBuilder.baseUrl("http://finance.test").build()
+        );
+
+        assertThrows(IntegrationFailureException.class, () -> service.getStudentSummary("SV001"));
         academicServer.verify();
     }
 
