@@ -79,7 +79,8 @@
     byId('api-student-json').textContent = JSON.stringify(student, null, 2);
     byId('api-tuition-json').textContent = JSON.stringify(tuition, null, 2);
     byId('response-status').textContent = response.status + ' OK · application/json';
-    byId('request-metrics').textContent = 'Portal · ' + response.status + ' · ' + elapsed + ' ms';
+    byId('http-status').textContent = response.status + ' OK';
+    byId('response-time').textContent = elapsed + ' ms';
     const correlationId = response.headers.get('X-Correlation-ID');
     byId('correlation').textContent = correlationId ? 'X-Correlation-ID · ' + correlationId : '';
     recent.delete(code);

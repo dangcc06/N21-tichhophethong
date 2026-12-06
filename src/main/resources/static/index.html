@@ -142,7 +142,10 @@
             <span class="text-xs font-bold text-navy">Luồng tích hợp dịch vụ</span>
             <span class="text-xs font-mono text-on-surface-muted">· 1 Portal Call</span>
           </div>
-          <div id="c1-request-metrics" class="text-xs font-mono text-on-surface-muted"></div>
+          <div id="c1-request-metrics" class="request-metrics" aria-label="Kết quả yêu cầu Portal">
+            <span class="request-metric request-metric-status"><span class="request-metric-label">HTTP</span><strong id="c1-http-status"></strong></span>
+            <span class="request-metric request-metric-duration"><span class="request-metric-label">Phản hồi Portal</span><strong id="c1-response-time"></strong></span>
+          </div>
         </section>
 
         <article class="ink-card rounded-xl bg-surface p-6 sm:p-8 flex flex-col gap-6">
