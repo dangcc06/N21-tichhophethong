@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test Portal
+        run: bash ./mvnw -B -ntp verify
+      - name: Test Academic
+        run: bash ./mvnw -B -ntp -f academic-service/pom.xml verify
+      - name: Test Finance
+        run: bash ./mvnw -B -ntp -f finance-service/pom.xml verify
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**
+            academic-service/target/surefire-reports/**
+            academic-service/target/site/jacoco/**
+            finance-service/target/surefire-reports/**
+            finance-service/target/site/jacoco/**
+
+  compose-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start isolated Compose stack
+        run: docker compose -p n21-ci up --build -d
+      - name: Wait for all container healthchecks
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in mongodb postgres academic-service finance-service portal; do
+            container_id="$(docker compose -p n21-ci ps -q "$service")"
+            for attempt in $(seq 1 90); do
+              health="$(docker inspect --format='{{.State.Health.Status}}' "$container_id")"
+              if [ "$health" = "healthy" ]; then
+                break
+              fi
+              if [ "$health" = "unhealthy" ]; then
+                docker compose -p n21-ci logs "$service"
+                exit 1
+              fi
+              sleep 2
+            done
+            test "$(docker inspect --format='{{.State.Health.Status}}' "$container_id")" = "healthy"
+          done
+      - name: Check integrated APIs and demo records
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS http://localhost:8080/api/portal/student-summary/SV001 \
+            | jq -e '.student.fullName == "Nguyen Van A" and .tuition.outstandingAmount == 5000000 and .tuition.status == "PARTIAL"'
+          curl -fsS http://localhost:8080/api/portal/student-summary/SV002 \
+            | jq -e '.tuition.outstandingAmount == 0 and .tuition.status == "PAID"'
+          curl -fsS http://localhost:8080/api/portal/student-summary/SV003 \
+            | jq -e '.tuition.outstandingAmount == 20000000 and .tuition.status == "UNPAID"'
+          status="$(curl -sS -o /tmp/not-found.json -w '%{http_code}' \
+            http://localhost:8080/api/portal/student-summary/MISSING)"
+          test "$status" = "404"
+          jq -e '.code == "STUDENT_NOT_FOUND"' /tmp/not-found.json
+          for port in 8080 8081 8082; do
+            curl -fsS "http://localhost:${port}/swagger-ui/index.html" -o /dev/null
+          done
+      - name: Verify correlation ID reaches all services
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS -H 'X-Correlation-ID: ci-correlation-1' \
+            http://localhost:8080/api/portal/student-summary/SV001 -o /dev/null
+          for service in portal academic-service finance-service; do
+            docker compose -p n21-ci logs "$service" | grep -q 'ci-correlation-1'
+          done
+      - name: Clean up isolated Compose stack
+        if: always()
+        run: docker compose -p n21-ci down -v --remove-orphans
